@@ -1,5 +1,57 @@
 {
   "schema": 1,
-  "updatedAt": "",
-  "days": []
+  "updatedAt": "2026-11-10 03:54:05",
+  "days": [
+    {
+      "date": "2026-11-10",
+      "runAt": "2026-11-10 03:54:05",
+      "summary": {
+        "total": 3,
+        "success": 0,
+        "already": 0,
+        "captcha": 0,
+        "warn": 0,
+        "error": 3,
+        "bad": 3
+      },
+      "items": [
+        {
+          "platform": "森空岛",
+          "account": "森空岛 #1",
+          "game": "—",
+          "character": "—",
+          "status": "error",
+          "message": "登录失败：【skland-kit】通过 OAuth 登录凭证验证鹰角网络通行证错误",
+          "award": "",
+          "signDays": null,
+          "hint": "SKLAND_TOKENS 需要接口返回 data.content 的值（几十字符，不是 Cookie）；请重新从 https://web-api.hypergryph.com/account/info/hg 获取",
+          "attempts": 0
+        },
+        {
+          "platform": "米游社",
+          "account": "米游社 #1",
+          "game": "绝区零",
+          "character": "—",
+          "status": "error",
+          "message": "获取角色列表失败：Cannot convert argument to a ByteString because the character at index 0 has a value of 31859 which is greater than 255.",
+          "award": "",
+          "signDays": null,
+          "hint": "Cookie 可能已失效，请重新获取 MYS_COOKIES",
+          "attempts": 0
+        },
+        {
+          "platform": "NanoCloud",
+          "account": "NanoCloud #1",
+          "game": "每日签到",
+          "character": "邮***@***",
+          "status": "error",
+          "message": "登录未返回 token：HTTP 422：邮箱格式不正确",
+          "award": "",
+          "signDays": null,
+          "hint": "已重试 4 次仍失败；确认 https://57.183.52.116 可访问、UA 为 Dart/3.5 (dart:io)、且 NANOCLOUD_ACCOUNTS 凭据有效",
+          "attempts": 4
+        }
+      ]
+    }
+  ]
 }
