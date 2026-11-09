@@ -56,8 +56,20 @@ export function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
-/** 指数退避重试 */
-export async function retry(fn, { retries = 3, delay = 1200, onRetry } = {}) {
+/**
+ * 判断错误是否值得重试：瞬时错误重试，永久错误（凭据失效 / 鉴权失败）直接放弃，
+ * 避免在已失效的 Token 上浪费重试额度与等待时间。
+ */
+export function isRetryableError(error) {
+  const msg = safeError(error)
+  if (/\b40[13]\b/.test(msg) || /(unauthorized|forbidden|验证.*错误|登录.*失败|登录凭证|凭证.*(过期|无效|失效)|token.*(invalid|expired|无效|过期)|邮箱或密码|尚未登录|请先登录|登录已失效)/i.test(msg)) {
+    return false
+  }
+  return true
+}
+
+/** 指数退避 + 抖动重试：抖动用于避免多账号 / 多平台同时重试撞在同一时间窗 */
+export async function retry(fn, { retries = 3, delay = 1500, onRetry, isRetryable = isRetryableError } = {}) {
   let lastError
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
@@ -65,14 +77,18 @@ export async function retry(fn, { retries = 3, delay = 1200, onRetry } = {}) {
     }
     catch (error) {
       lastError = error
-      if (attempt < retries) {
-        onRetry?.(retries - attempt, error)
-        await sleep(delay * (attempt + 1))
+      if (attempt >= retries) break
+      if (isRetryable && !isRetryable(error)) {
+        throw error
       }
+      const wait = delay * (attempt + 1) + Math.floor(Math.random() * delay * 0.5)
+      onRetry?.(retries - attempt, error)
+      await sleep(wait)
     }
   }
   throw lastError
 }
+
 
 
 export function escapeHtml(text) {
