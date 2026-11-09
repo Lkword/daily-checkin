@@ -164,11 +164,16 @@ export async function runSkland(cfg, log = () => {}) {
     const base = { platform: '森空岛', account, game: '—', character: '—' }
     log(`\n[森空岛] 处理账号 ${index + 1}/${cfg.sklandTokens.length}`)
 
-    const client = createClient({ timeout: 30_000 })
+        const client = createClient({ timeout: 30_000 })
+
+    const initOpts = {
+      retries: cfg.maxRetries,
+      onRetry: (left, error) => log(`  ↻ ${account} 登录重试（剩余 ${left} 次）：${safeError(error)}`),
+    }
 
     try {
-      const { code } = await client.collections.hypergryph.grantAuthorizeCode(token)
-      await client.signIn(code)
+      const { code } = await retry(() => client.collections.hypergryph.grantAuthorizeCode(token), initOpts)
+      await retry(() => client.signIn(code), initOpts)
     }
     catch (error) {
       items.push(makeItem({
@@ -183,8 +188,9 @@ export async function runSkland(cfg, log = () => {}) {
 
     let list
     try {
-      ({ list } = await client.collections.player.getBinding())
+      ({ list } = await retry(() => client.collections.player.getBinding(), initOpts))
     }
+
     catch (error) {
       items.push(makeItem({
         ...base,
