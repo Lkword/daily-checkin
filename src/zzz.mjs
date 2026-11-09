@@ -146,7 +146,8 @@ async function attendRole(cookie, cfg, role, account, anonymous, log) {
       })
     }
 
-    const awards = await getAwards(cookie, cfg)
+        const awards = await retry(() => getAwards(cookie, cfg), retryOpts)
+
     const awardOf = (day) => awards.length ? formatAward(awards[Math.max(0, Math.min(day - 1, awards.length - 1))]) : ''
 
     if (state.is_sign) {
@@ -162,11 +163,12 @@ async function attendRole(cookie, cfg, role, account, anonymous, log) {
     // 米游社对频繁请求较敏感，签到前稍作停顿
     await sleep(1500 + Math.floor(Math.random() * 2000))
 
-    const result = await requestJson(`${ZZZ_API}/event/luna/zzz/sign`, {
+        const result = await retry(() => requestJson(`${ZZZ_API}/event/luna/zzz/sign`, {
       method: 'POST',
       headers: buildHeaders(cookie, cfg),
       body: { act_id: cfg.zzz.actId, region, uid },
-    })
+    }), retryOpts)
+
 
     if (Number(result.retcode) === -5003) {
       return makeItem({
