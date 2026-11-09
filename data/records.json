@@ -1,30 +1,42 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-10 04:48:12",
+  "updatedAt": "2026-11-10 04:52:00",
   "days": [
     {
       "date": "2026-11-10",
-      "runAt": "2026-11-10 04:48:12",
+      "runAt": "2026-11-10 04:52:00",
       "summary": {
-        "total": 3,
+        "total": 4,
         "success": 0,
-        "already": 2,
+        "already": 4,
         "captcha": 0,
         "warn": 0,
-        "error": 1,
-        "bad": 1
+        "error": 0,
+        "bad": 0
       },
       "items": [
         {
           "platform": "森空岛",
           "account": "森空岛 #1",
-          "game": "—",
-          "character": "—",
-          "status": "error",
-          "message": "登录失败：fetch failed",
+          "game": "明日方舟：终末地",
+          "character": "官服角色 管理员 lv.60",
+          "status": "already",
+          "message": "今天已经签到过了",
           "award": "",
-          "signDays": null,
-          "hint": "SKLAND_TOKENS 需要接口返回 data.content 的值（几十字符，不是 Cookie）；请重新从 https://web-api.hypergryph.com/account/info/hg 获取",
+          "signDays": 10,
+          "hint": "",
+          "attempts": 0
+        },
+        {
+          "platform": "森空岛",
+          "account": "森空岛 #1",
+          "game": "明日方舟",
+          "character": "官服角色 博士#8975",
+          "status": "already",
+          "message": "今天已经签到过了",
+          "award": "",
+          "signDays": 10,
+          "hint": "",
           "attempts": 0
         },
         {
