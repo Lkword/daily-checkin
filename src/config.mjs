@@ -127,7 +127,7 @@ export function loadConfig(env = process.env) {
       // 优先手动指定，其次按邮箱域名推断，最后回退 QQ（保持旧配置兼容）
       host: String(env.QQ_EMAIL_HOST || '').trim() || inferSmtpHost(mailUser) || 'smtp.qq.com',
     },
-    maxRetries: numberOr(env.MAX_RETRIES, 3),
+    maxRetries: numberOr(env.MAX_RETRIES, 4),
     anonymous: isTrue(env.ANONYMOUS, true),
     failOnError: isTrue(env.FAIL_ON_ERROR, false),
     recordsKeepDays: Math.max(1, numberOr(env.RECORDS_KEEP_DAYS, 90)),
