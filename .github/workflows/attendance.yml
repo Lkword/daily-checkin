@@ -7,12 +7,10 @@ name: 每日签到
 #   07:30 主执行、07:52 复查补签；两次幂等，已签到自动跳过。首次 push 会立即执行一次。
 #   避开整点：GitHub 官方说明 schedule 在每小时整点前后高负载时会延迟、甚至丢弃排队任务。
 #   北京时间 08:00 = UTC 00:00 恰是整点高峰；07:30 = UTC 23:30 已错开，且睡醒即可看到报告。
+# 仓库零写入：只签到 + 发邮件报告，不生成任何记录文件、不 commit 回仓库，仅申请只读检出权限。
 on:
   push:
     branches: [main, master]
-    paths-ignore:
-      - '**/RECORDS.md'
-      - '**/data/records.json'
   schedule:
     - cron: '30 23 * * *'
     - cron: '52 23 * * *'
@@ -24,14 +22,14 @@ on:
         default: normal
         type: choice
         options:
-          - normal            # 正常签到 + 更新记录 + 发邮件
-          - dry_run           # 只检查配置，不联网、不发信、不写记录
+          - normal            # 正常签到 + 发邮件报告
+          - dry_run           # 只检查配置，不联网、不发信
           - test_mail         # 只发一封测试邮件
           - probe_nanocloud   # 只探测 NanoCloud 接口原始响应，不签到
-          - check             # 凭据体检：验证各 Secret 是否有效，不签到、不写记录
+          - check             # 凭据体检：验证各 Secret 是否有效，不签到
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: daily-attendance
@@ -46,7 +44,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
-          fetch-depth: 0
 
       # 关键：无论源码在根目录，还是多包了一层文件夹，都能自动找到
       - name: 定位项目目录
@@ -92,10 +89,9 @@ jobs:
           QQ_EMAIL_PASS: ${{ secrets.QQ_EMAIL_PASS }}
           QQ_EMAIL_TO: ${{ secrets.QQ_EMAIL_TO }}
           QQ_EMAIL_HOST: ${{ vars.QQ_EMAIL_HOST || '' }}
-          MAX_RETRIES: ${{ vars.MAX_RETRIES || '3' }}
+          MAX_RETRIES: ${{ vars.MAX_RETRIES || '4' }}
           ANONYMOUS: ${{ vars.ANONYMOUS || 'true' }}
           FAIL_ON_ERROR: ${{ vars.FAIL_ON_ERROR || 'false' }}
-          RECORDS_KEEP_DAYS: ${{ vars.RECORDS_KEEP_DAYS || '90' }}
           MYS_ZZZ_ACT_ID: ${{ vars.MYS_ZZZ_ACT_ID || 'e202406242138391' }}
           MYS_APP_VERSION: ${{ vars.MYS_APP_VERSION || '2.117.0' }}
           MYS_DS_SALT: ${{ vars.MYS_DS_SALT || '4751cb5557bfad5e249e58462c39fb0a' }}
@@ -111,30 +107,3 @@ jobs:
         run: |
           cd "$DIR"
           node src/index.mjs
-
-      - name: 提交签到记录
-        if: ${{ always() && (github.event_name != 'workflow_dispatch' || (inputs.mode != 'test_mail' && inputs.mode != 'dry_run' && inputs.mode != 'probe_nanocloud' && inputs.mode != 'check')) }}
-        env:
-          DIR: ${{ steps.locate.outputs.dir }}
-        run: |
-          set -e
-          BRANCH="${GITHUB_REF_NAME}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ "$DIR" = "." ]; then
-            git add RECORDS.md data/records.json 2>/dev/null || true
-          else
-            git add "$DIR/RECORDS.md" "$DIR/data/records.json" 2>/dev/null || true
-          fi
-          if git diff --cached --quiet; then
-            echo "签到记录无变化，跳过提交"
-            exit 0
-          fi
-          git commit -m "chore(records): 更新签到记录 $(TZ=Asia/Shanghai date +%Y-%m-%d)"
-          git fetch origin "$BRANCH"
-          if ! git rebase "origin/$BRANCH"; then
-            git rebase --abort || true
-            echo "::warning::远程分支有冲突，本次记录未提交（签到结果与邮件不受影响）"
-            exit 0
-          fi
-          git push origin "HEAD:$BRANCH"
