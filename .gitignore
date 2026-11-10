@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+node_modules/
+RECORDS.md
+data/records.json
+.DS_Store
+*.log
