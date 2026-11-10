@@ -2,14 +2,14 @@
  * 凭据体检（RUN_MODE=check）
  *
  * 用途：填好 / 替换 GitHub Secrets 之后，立刻验证每个凭据是否有效，
- * 不用等到 0 点，也不用真的签到一次。
+ * 不用等到定时任务，也不用真的签到一次。
  *
  * 严格只读：
  *   · 森空岛   —— 只做登录 + 读取绑定角色，不调用签到接口
  *   · 米游社   —— 只读取角色列表（Luna info 都不请求），不签到
  *   · NanoCloud—— 只登录 + 读取状态接口，不 POST checkin
  *   · 邮箱     —— 只做 SMTP 认证（verify），不发送任何邮件
- *   · 不写 RECORDS.md / records.json，不提交，不推送正式报告邮件
+ *   · 不签到、不推送正式报告邮件，全程只读
  *
  * 输出一份体检报告：每项显示 ✅ 有效 / ❌ 失效（脱敏原因），
  * 失效项自动附上「换哪个 Secret → 去哪取 → 什么格式 → GitHub 哪里替换」。
@@ -120,7 +120,7 @@ export function buildCheckReport(rows, { runAt = beijingDateTime() } = {}) {
   // ---- 纯文本 ----
   const text = []
   text.push(`凭据体检 · ${runAt}（北京时间）`)
-  text.push('只读验证：不签到、不写记录、不发正式报告邮件。')
+  text.push('只读验证：不签到、不发正式报告邮件。')
   text.push('')
   for (const row of rows) {
     text.push(`${icon(row)} ${row.label}：${row.detail}`)
@@ -130,7 +130,7 @@ export function buildCheckReport(rows, { runAt = beijingDateTime() } = {}) {
   if (expired.length) {
     text.push(`🔑 需要替换的 Secret（${expired.length}）：${expired.join('、')}`)
     text.push('替换方法：GitHub 仓库 → Settings → Secrets and variables → Actions → 点对应 Secret 的 Update → 粘贴新值 → Update secret')
-    text.push('换完再跑一次 check 确认为 ✅，然后等 0 点自动签到，或手动跑 normal。')
+    text.push('换完再跑一次 check 确认为 ✅，然后等早上 7:30 自动签到，或手动跑 normal。')
   }
   else if (noneConfigured) {
     text.push('ℹ️ 当前没有配置任何凭据，体检无内容。请先在 GitHub Secrets 里添加 SKLAND_TOKENS / MYS_COOKIES / NANOCLOUD_ACCOUNTS / QQ_EMAIL_USER / QQ_EMAIL_PASS，再跑一次 check。')
@@ -139,7 +139,7 @@ export function buildCheckReport(rows, { runAt = beijingDateTime() } = {}) {
     text.push('✅ 所有已配置的凭据均有效，无需替换。')
   }
   text.push('')
-  text.push('提示：本邮件为体检报告，不含任何凭据；完整每日签到报告仍按 0 点的定时任务发送。')
+  text.push('提示：本邮件为体检报告，不含任何凭据；完整每日签到报告按每天早上 7:30 的定时任务发送。')
 
   // ---- HTML ----
   const bodyRows = rows.map(row => `
@@ -174,12 +174,12 @@ export function buildCheckReport(rows, { runAt = beijingDateTime() } = {}) {
       <div style="font-size:16px;font-weight:700;color:#111827;margin:0 0 12px 0;">🔑 失效替换指引（${expired.length}）</div>
       ${expiredCards}
       <div style="font-size:13px;color:#6b7280;line-height:1.9;margin-top:8px;">
-        换完后再跑一次 <b>check</b> 确认为 ✅，然后等 0 点自动签到，或手动触发 <b>normal</b>。
+        换完后再跑一次 <b>check</b> 确认为 ✅，然后等早上 7:30 自动签到，或手动触发 <b>normal</b>。
       </div>
     </div>` : noneConfigured
       ? `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:14px 18px;color:#1d4ed8;font-size:14px;line-height:1.8;">ℹ️ 当前没有配置任何凭据，体检无内容。<br>请先在 <b>Settings → Secrets and variables → Actions</b> 添加 SKLAND_TOKENS / MYS_COOKIES / NANOCLOUD_ACCOUNTS / QQ_EMAIL_USER / QQ_EMAIL_PASS，再跑一次 <b>check</b>。</div>`
       : `<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:14px 18px;color:#15803d;font-size:14px;">✅ 所有已配置的凭据均有效，无需替换。</div>`}
-    <div style="text-align:center;font-size:12px;color:#9ca3af;padding:6px 0 20px 0;line-height:1.8;">本邮件不含任何账号凭据 · 完整每日签到报告按 0 点定时任务发送</div>
+    <div style="text-align:center;font-size:12px;color:#9ca3af;padding:6px 0 20px 0;line-height:1.8;">本邮件不含任何账号凭据 · 完整每日签到报告按每天早上 7:30 定时任务发送</div>
   </div>
 </div>`
 
@@ -187,7 +187,7 @@ export function buildCheckReport(rows, { runAt = beijingDateTime() } = {}) {
   const md = []
   md.push('## 凭据体检报告')
   md.push('')
-  md.push(`**执行时间**：${runAt}（北京时间） ｜ **模式**：check（只读，不签到 / 不写记录 / 不发正式报告）`)
+  md.push(`**执行时间**：${runAt}（北京时间） ｜ **模式**：check（只读，不签到 / 不发正式报告）`)
   md.push('')
   md.push('| 项目 | 结果 | 说明 |')
   md.push('| --- | --- | --- |')
@@ -198,7 +198,7 @@ export function buildCheckReport(rows, { runAt = beijingDateTime() } = {}) {
     md.push('')
     for (const secret of expired) md.push(`- ${replaceHint(secret)}`)
     md.push('')
-    md.push('> 换完再跑一次 `check` 确认为 ✅，然后等 0 点自动签到，或手动跑 `normal`。')
+    md.push('> 换完再跑一次 `check` 确认为 ✅，然后等早上 7:30 自动签到，或手动跑 `normal`。')
   }
   else if (noneConfigured) {
     md.push('')

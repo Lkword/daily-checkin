@@ -130,7 +130,6 @@ export function loadConfig(env = process.env) {
     maxRetries: numberOr(env.MAX_RETRIES, 4),
     anonymous: isTrue(env.ANONYMOUS, true),
     failOnError: isTrue(env.FAIL_ON_ERROR, false),
-    recordsKeepDays: Math.max(1, numberOr(env.RECORDS_KEEP_DAYS, 90)),
     zzz: {
       actId: String(env.MYS_ZZZ_ACT_ID || 'e202406242138391').trim(),
       appVersion: String(env.MYS_APP_VERSION || '2.117.0').trim(),
@@ -185,7 +184,7 @@ export function configWarnings(cfg) {
   if (cfg.nanocloudAccounts.length === 0)
     warnings.push('NanoCloud 签到未启用：未配置 NANOCLOUD_ACCOUNTS')
   if (!cfg.mail.user || !cfg.mail.pass)
-    warnings.push('邮件推送未启用：邮箱账号 / SMTP 授权码（QQ_EMAIL_USER / QQ_EMAIL_PASS）未配置完整，结果仅写入 Actions 日志与 RECORDS.md')
+    warnings.push('邮件推送未启用：邮箱账号 / SMTP 授权码（QQ_EMAIL_USER / QQ_EMAIL_PASS）未配置完整，结果仅写入 Actions 日志与 Job Summary')
   if (cfg.sklandTokens.length === 0 && cfg.mysCookies.length === 0 && cfg.nanocloudAccounts.length === 0)
     warnings.push('没有任何账号，本次不会执行任何签到')
   return warnings

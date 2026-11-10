@@ -284,7 +284,7 @@ async function checkinOnce(cfg, account, log) {
   if (detectSigned(auth.statusRes.json, auth.statusRes.text))
     return alreadyResult(auth.statusRes)
 
-  // 2) 直接签到（0 点刷新后无需等待，状态检测失败也不阻塞）
+  // 2) 直接签到（每日刷新后无需等待，状态检测失败也不阻塞）
   const res = await httpJson(`${cfg.nanocloud.baseUrl}${cfg.nanocloud.checkinPath}`, requestOptions(cfg, {
     method: 'POST', headers, body: {},
   }))

@@ -8,7 +8,7 @@
  *   4) 失败项单独成块，点名原因、重试次数、凭据替换指引
  *   5) 响应式：内联样式 + table-layout:fixed + 自动换行，保证任何邮件客户端 / 预览宽度都不横向溢出；
  *      窄屏（<=560px）再渐进增强，把明细表降级为纵向卡片，避免多列被挤成竖排文字
- * 完整明细保留在 RECORDS.md 与 Actions Job Summary。
+ * 完整明细就在邮件正文与 Actions Job Summary / 运行日志里，不往仓库写任何文件。
  */
 import { replaceHint } from './credentials.mjs'
 import { STATUS_META, byPlatform, summarize } from './results.mjs'
@@ -95,7 +95,7 @@ function buildText({ date, runAt, trigger, gained, already, failed, items, stats
   }
 
   lines.push('')
-  lines.push('完整明细已写入仓库 RECORDS.md。')
+  lines.push('完整明细见上方清单与 Actions 运行日志。')
   return lines.join('\n')
 }
 
@@ -208,7 +208,7 @@ function buildHtml({ date, runAt, trigger, gained, already, failed, items, stats
     ${noResult}
 
     <div style="text-align:center;font-size:12px;color:#9ca3af;padding:6px 0 20px 0;line-height:1.8;">
-      完整明细见仓库 RECORDS.md · 本邮件不含任何账号凭据
+      完整明细见上方清单 · 本邮件不含任何账号凭据
     </div>
   </div>
 </div>`
@@ -261,7 +261,7 @@ function buildMarkdown({ date, runAt, trigger, seconds, mode, summary, groups, w
     for (const warning of warnings) lines.push(`- ${warning}`)
   }
   lines.push('')
-  lines.push('> 签到记录已同步至仓库 `RECORDS.md`。')
+  lines.push('> 本次结果为一次性报告，仅存于 Actions 日志 / Job Summary / 邮件，不写入仓库。')
   lines.push('')
   return lines.join('\n')
 }
