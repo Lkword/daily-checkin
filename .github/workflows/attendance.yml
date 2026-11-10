@@ -3,8 +3,10 @@ name: 每日签到
 # 自适应版：自动探测项目源码在「仓库根目录」还是「多包了一层 skland-attendance-actions/」。
 # 适合用网页上传（隐藏目录 .github 容易漏传）后在网页上手动新建本文件的情况。
 # 本文件必须放在仓库根目录的 .github/workflows/ 下（网页 Create new file 输入完整路径即可自动建目录）。
-# 刷新时间：北京时间 0 点（cron 用 UTC，北京时间 = UTC + 8）
-#   00:05 主执行、00:30 复查补签；两次幂等，已签到自动跳过。首次 push 会立即执行一次。
+# 刷新时间：北京时间早上 7:30（cron 用 UTC，北京时间 = UTC + 8）
+#   07:30 主执行、07:52 复查补签；两次幂等，已签到自动跳过。首次 push 会立即执行一次。
+#   避开整点：GitHub 官方说明 schedule 在每小时整点前后高负载时会延迟、甚至丢弃排队任务。
+#   北京时间 08:00 = UTC 00:00 恰是整点高峰；07:30 = UTC 23:30 已错开，且睡醒即可看到报告。
 on:
   push:
     branches: [main, master]
@@ -12,8 +14,8 @@ on:
       - '**/RECORDS.md'
       - '**/data/records.json'
   schedule:
-    - cron: '5 16 * * *'
-    - cron: '30 16 * * *'
+    - cron: '30 23 * * *'
+    - cron: '52 23 * * *'
   workflow_dispatch:
     inputs:
       mode:
