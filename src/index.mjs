@@ -26,6 +26,18 @@ import { runZZZ } from './zzz.mjs'
 
 const log = message => console.log(message)
 
+/** GitHub Actions 内置事件名 -> 中文触发来源；本地运行则为「本地」 */
+function triggerSource() {
+  const name = process.env.GITHUB_EVENT_NAME || ''
+  const map = {
+    schedule: { label: '⏰ 定时自动', short: '⏰自动' },
+    workflow_dispatch: { label: '🖐 手动触发', short: '🖐手动' },
+    push: { label: '📦 代码推送', short: '📦推送' },
+    repository_dispatch: { label: '🔗 外部触发', short: '🔗外部' },
+  }
+  return map[name] || { label: name || '🧪 本地运行', short: '🧪本地' }
+}
+
 /** 把报告同步写入 GitHub Actions 的 Job Summary，不开邮箱也能监测 */
 function writeJobSummary(markdown) {
   const target = process.env.GITHUB_STEP_SUMMARY
@@ -44,6 +56,7 @@ async function main() {
   const cfg = loadConfig()
   const runAt = beijingDateTime()
   const date = beijingDate()
+  const { label: trigger, short: triggerShort } = triggerSource()
 
   console.log('==================================================')
   console.log('  每日签到 · 森空岛 + 米游社 + NanoCloud')
@@ -146,6 +159,8 @@ async function main() {
   const report = buildReport(items, {
     date,
     runAt,
+    trigger,
+    triggerShort,
     elapsedMs: Date.now() - startedAt,
     warnings,
     mode: cfg.mode,
@@ -158,6 +173,7 @@ async function main() {
     const result = updateRecords({
       date,
       runAt,
+      trigger,
       items,
       summary: report.summary,
       keepDays: cfg.recordsKeepDays,

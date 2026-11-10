@@ -1,10 +1,14 @@
 /**
  * 生成签到报告。
- * 邮件正文按要求只写三件事：
- *   1) 🎁 签到成功各获得什么
- *   2) 🔁 检测到今日已签到的项
- *   3) ❌ 多次重试 + 复查后仍签到失败的项（点名、原因、重试次数）
- * 完整明细保留在 RECORDS.md 与 Actions Job Summary，便于排查。
+ * 设计目标：
+ *   1) 顶部统一统计条：各状态用同款等大的数字块并排，一眼看清「成功 / 已签 / 失败」数量
+ *   2) 「签到成功」与「今日已签」合并进同一张明细表、用完全相同的行规格（同字号、同列、同行高），
+ *      只是图标 / 标签 / 颜色不同 —— 两者视觉比重完全一致，一目了然
+ *   3) 标注本次触发来源（定时 / 手动 / 推送），睡醒看到邮件即可确认定时任务确实跑过
+ *   4) 失败项单独成块，点名原因、重试次数、凭据替换指引
+ *   5) 响应式：内联样式 + table-layout:fixed + 自动换行，保证任何邮件客户端 / 预览宽度都不横向溢出；
+ *      窄屏（<=560px）再渐进增强，把明细表降级为纵向卡片，避免多列被挤成竖排文字
+ * 完整明细保留在 RECORDS.md 与 Actions Job Summary。
  */
 import { replaceHint } from './credentials.mjs'
 import { STATUS_META, byPlatform, summarize } from './results.mjs'
@@ -19,7 +23,7 @@ function isBad(item) {
   return Boolean(STATUS_META[item.status]?.bad)
 }
 
-export function buildReport(items, { date, runAt, elapsedMs = 0, warnings = [], mode = 'normal' } = {}) {
+export function buildReport(items, { date, runAt, trigger = '', triggerShort = '', elapsedMs = 0, warnings = [], mode = 'normal' } = {}) {
   const summary = summarize(items)
   const groups = byPlatform(items)
   const seconds = (elapsedMs / 1000).toFixed(1)
@@ -27,44 +31,55 @@ export function buildReport(items, { date, runAt, elapsedMs = 0, warnings = [], 
   const gained = items.filter(item => item.status === 'success')
   const already = items.filter(item => item.status === 'already')
   const failed = items.filter(isBad)
+  const done = gained.length + already.length
+
+  const stats = {
+    success: gained.length,
+    already: already.length,
+    warn: summary.warn,
+    captcha: summary.captcha,
+    error: summary.error,
+    done,
+    total: items.length,
+  }
 
   const subjectStatus = failed.length > 0
     ? `❌ ${failed.length} 项签到失败`
     : gained.length > 0 ? `✅ 获得 ${gained.length} 项奖励` : '🔁 今日均已签到'
-  const subject = `【每日签到】${date} ${subjectStatus}`
+  const subject = `【每日签到】${date} ${subjectStatus}${triggerShort ? ` · ${triggerShort}` : ''}`
 
+  const ctx = { date, runAt, trigger, seconds, mode, summary, groups, warnings, items, gained, already, failed, stats }
   return {
     subject,
-    text: buildText({ date, runAt, gained, already, failed, items }),
-    html: buildHtml({ date, runAt, gained, already, failed, items }),
-    markdown: buildMarkdown({ date, runAt, seconds, mode, summary, groups, warnings, items, gained, already, failed }),
+    text: buildText(ctx),
+    html: buildHtml(ctx),
+    markdown: buildMarkdown(ctx),
     summary,
   }
 }
 
-function buildText({ date, runAt, gained, already, failed, items }) {
+/** 纯文本：成功与已签合并成同一份同规格清单，顶部一行汇总 */
+function buildText({ date, runAt, trigger, gained, already, failed, items, stats }) {
   const lines = []
   lines.push(`每日签到 · ${date} ${runAt.split(' ')[1] ?? ''}（北京时间）`)
+  if (trigger) lines.push(`触发来源：${trigger}`)
+  lines.push(`本次完成：${stats.done} / ${stats.total}（✅ 签到成功 ${stats.success} · 🔁 今日已签 ${stats.already} · ⚠️ 已跳过 ${stats.warn} · 🛡️ 需验证 ${stats.captcha} · ❌ 失败 ${stats.error}）`)
   lines.push('')
 
-  lines.push(`🎁 签到成功 · 各获得什么（${gained.length}）`)
-  if (gained.length === 0) lines.push('  无')
+  lines.push(`✅ 签到成功 / 🔁 今日已签 · 明细（${gained.length + already.length}）`)
+  const merged = [
+    ...gained.map(item => ({ icon: '✅', label: '签到成功', item })),
+    ...already.map(item => ({ icon: '🔁', label: '今日已签', item })),
+  ]
+  if (merged.length === 0) lines.push('  无')
   else {
-    for (const item of gained)
-      lines.push(`  · ${fullLabel(item)} → ${item.award || '（接口未返回奖励详情）'}`)
-  }
-
-  lines.push('')
-  lines.push(`🔁 检测到已签到（${already.length}）`)
-  if (already.length === 0) lines.push('  无')
-  else {
-    for (const item of already)
-      lines.push(`  · ${fullLabel(item)} → 已签到${item.award ? `，${item.award}` : ''}`)
+    for (const { icon, label, item } of merged)
+      lines.push(`  · ${icon} ${fullLabel(item)} → ${label}${item.award ? `，${item.award}` : ''}`)
   }
 
   lines.push('')
   lines.push(`❌ 签到失败 · 多次验证后仍未成功（${failed.length}）`)
-  if (failed.length === 0) lines.push('  无')
+  if (failed.length === 0) lines.push('  无，全部签到完成 ✅')
   else {
     for (const item of failed) {
       const meta = STATUS_META[item.status] ?? STATUS_META.error
@@ -84,65 +99,110 @@ function buildText({ date, runAt, gained, already, failed, items }) {
   return lines.join('\n')
 }
 
-const CARD = 'background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:18px 20px;margin:0 0 14px 0;'
-const H2 = 'margin:0 0 12px 0;font-size:16px;font-weight:700;color:#111827;'
-const TD = 'padding:9px 10px;font-size:13px;color:#1f2937;border-bottom:1px solid #f3f4f6;'
+// 所有尺寸都带 box-sizing，长文本一律允许折行，杜绝 nowrap 把表格顶宽
+const CARD = 'background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:18px 20px;margin:0 0 14px 0;box-sizing:border-box;width:100%;'
+const H2 = 'margin:0 0 12px 0;font-size:16px;font-weight:700;color:#111827;word-break:break-word;'
+const TD = 'padding:9px 10px;font-size:13px;color:#1f2937;border-bottom:1px solid #f3f4f6;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;box-sizing:border-box;'
+const TH = 'padding:8px 10px;font-size:12px;font-weight:600;color:#6b7280;text-align:left;border-bottom:1px solid #e5e7eb;word-break:break-word;box-sizing:border-box;'
 
 function emptyHint(text) {
   return `<div style="font-size:13px;color:#9ca3af;padding:6px 0;">${escapeHtml(text)}</div>`
 }
 
-function buildHtml({ date, runAt, gained, already, failed, items }) {
-  const gainedRows = gained.map(item => `
+/** 顶部统计条：五个状态用同款等大的数字块；fixed 列宽 + 可换行标签，窄屏也绝不撑宽 */
+function statCells(stats) {
+  const cells = [
+    { n: stats.success, label: '✅ 签到成功', color: '#15803d', bg: '#f0fdf4', border: '#bbf7d0' },
+    { n: stats.already, label: '🔁 今日已签', color: '#0369a1', bg: '#f0f9ff', border: '#bae6fd' },
+    { n: stats.warn, label: '⚠️ 已跳过', color: '#a16207', bg: '#fefce8', border: '#fde68a' },
+    { n: stats.captcha, label: '🛡️ 需验证', color: '#7c3aed', bg: '#faf5ff', border: '#ddd6fe' },
+    { n: stats.error, label: '❌ 失败', color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
+  ]
+  return `<table class="rpt-stats" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:4px;table-layout:fixed;width:100%;max-width:100%;"><tr>${cells.map(c => `
+    <td width="20%" align="center" style="background:${c.bg};border:1px solid ${c.border};border-radius:10px;padding:12px 2px;box-sizing:border-box;word-break:break-word;">
+      <div class="rpt-num" style="font-size:24px;font-weight:700;color:${c.color};line-height:1.1;">${c.n}</div>
+      <div class="rpt-lbl" style="font-size:12px;color:${c.color};margin-top:3px;line-height:1.35;opacity:.85;word-break:break-word;">${c.label}</div>
+    </td>`).join('')}</tr></table>`
+}
+
+/** 成功与已签共用同一张表、同一套行样式，仅图标 / 标签 / 颜色不同 */
+function mergedRows(gained, already) {
+  const rows = [
+    ...gained.map(item => ({ icon: '✅', label: '签到成功', color: '#15803d', item })),
+    ...already.map(item => ({ icon: '🔁', label: '今日已签', color: '#0369a1', item })),
+  ]
+  return rows.map(({ icon, label, color, item }) => `
     <tr>
-      <td style="${TD}white-space:nowrap;color:#6b7280;">${escapeHtml(item.platform)} · ${escapeHtml(item.account)}</td>
-      <td style="${TD}white-space:nowrap;">${escapeHtml(item.game)}</td>
-      <td style="${TD}">${escapeHtml(item.character || '—')}</td>
-      <td style="${TD}font-weight:600;color:#15803d;">🎁 ${escapeHtml(item.award || '（接口未返回奖励详情）')}</td>
+      <td data-label="平台·账号" style="${TD}color:#6b7280;">${escapeHtml(item.platform)} · ${escapeHtml(item.account)}</td>
+      <td data-label="游戏" style="${TD}">${escapeHtml(item.game)}</td>
+      <td data-label="角色" style="${TD}">${escapeHtml(item.character || '—')}</td>
+      <td data-label="结果" style="${TD}font-weight:600;color:${color};">${icon} ${escapeHtml(label)}</td>
+      <td data-label="奖励" style="${TD}color:${item.award ? '#15803d' : '#9ca3af'};">${escapeHtml(item.award || '—')}</td>
     </tr>`).join('')
+}
 
-  const alreadyRows = already.map(item => `
-    <div style="padding:8px 0;font-size:13px;color:#64748b;border-bottom:1px solid #f3f4f6;">
-      🔁 ${escapeHtml(fullLabel(item))} → 已签到${item.award ? `，${escapeHtml(item.award)}` : ''}
-    </div>`).join('')
-
-  const failedRows = failed.map(item => `
+function failedRows(failed) {
+  return failed.map(item => `
     <div style="padding:10px 0;border-bottom:1px solid #fee2e2;">
-      <div style="font-size:13px;color:#111827;font-weight:600;">❌ ${escapeHtml(fullLabel(item))}
+      <div style="font-size:13px;color:#111827;font-weight:600;word-break:break-word;overflow-wrap:anywhere;">❌ ${escapeHtml(fullLabel(item))}
         <span style="font-weight:400;color:#b91c1c;">${escapeHtml((STATUS_META[item.status] ?? STATUS_META.error).label)}</span>
         ${item.attempts ? `<span style="font-weight:400;color:#9ca3af;">· 已尝试 ${item.attempts} 次</span>` : ''}
       </div>
-      <div style="font-size:13px;color:#b91c1c;margin-top:4px;">${escapeHtml(item.message)}</div>
-      ${item.hint ? `<div style="font-size:12px;color:#92400e;margin-top:4px;">→ ${escapeHtml(item.hint)}</div>` : ''}
-      ${item.secret ? `<div style="font-size:12px;color:#9a3412;background:#fff7ed;border-radius:6px;padding:6px 8px;margin-top:6px;">→ ${escapeHtml(replaceHint(item.secret))}</div>` : ''}
+      <div style="font-size:13px;color:#b91c1c;margin-top:4px;word-break:break-word;">${escapeHtml(item.message)}</div>
+      ${item.hint ? `<div style="font-size:12px;color:#92400e;margin-top:4px;word-break:break-word;">→ ${escapeHtml(item.hint)}</div>` : ''}
+      ${item.secret ? `<div style="font-size:12px;color:#9a3412;background:#fff7ed;border-radius:6px;padding:6px 8px;margin-top:6px;word-break:break-word;">→ ${escapeHtml(replaceHint(item.secret))}</div>` : ''}
     </div>`).join('')
+}
 
+/**
+ * 渐进增强样式：仅在支持 @media 的客户端（含浏览器预览、主流手机邮件 App）生效。
+ * 被剥离时，上面的内联样式（table-layout:fixed + 自动换行）仍能保证不横向溢出。
+ */
+const RESPONSIVE_CSS = `<style>
+  @media (max-width:560px){
+    .rpt-outer{padding:12px !important;}
+    .rpt-card{padding:14px !important;}
+    .rpt-detail colgroup{display:none !important;}
+    .rpt-detail thead{display:none !important;}
+    .rpt-detail,.rpt-detail tbody,.rpt-detail tr,.rpt-detail td{display:block !important;width:100% !important;box-sizing:border-box !important;}
+    .rpt-detail tr{border:1px solid #e5e7eb;border-radius:10px;margin:0 0 10px;padding:6px 0;}
+    .rpt-detail td{border-bottom:none !important;padding:5px 12px !important;}
+    .rpt-detail td[data-label]::before{content:attr(data-label);display:inline-block;width:64px;color:#9ca3af;font-size:12px;font-weight:400;vertical-align:top;}
+    .rpt-stats td .rpt-num{font-size:20px !important;}
+    .rpt-stats td .rpt-lbl{font-size:11px !important;}
+  }
+</style>`
+
+function buildHtml({ date, runAt, trigger, gained, already, failed, items, stats }) {
+  const tableRows = mergedRows(gained, already)
   const noResult = items.length === 0
     ? `<div style="${CARD}border-color:#fde68a;background:#fffbeb;font-size:13px;color:#92400e;">本次没有任何签到结果，请检查 Secrets 配置。</div>`
     : ''
 
-  return `<div style="margin:0;padding:20px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',Arial,sans-serif;">
-  <div style="max-width:720px;margin:0 auto;">
-    <div style="padding:0 4px 12px 4px;">
+  return `${RESPONSIVE_CSS}<div class="rpt-outer" style="margin:0;padding:16px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',Arial,sans-serif;box-sizing:border-box;width:100%;max-width:100%;overflow-x:hidden;">
+  <div style="max-width:720px;width:100%;margin:0 auto;box-sizing:border-box;">
+
+    <div class="rpt-card" style="${CARD}">
       <div style="font-size:20px;font-weight:700;color:#111827;">每日签到报告</div>
-      <div style="font-size:12px;color:#6b7280;margin-top:4px;">${escapeHtml(date)} · ${escapeHtml(runAt)}（北京时间）</div>
+      <div style="font-size:12px;color:#6b7280;margin-top:4px;word-break:break-word;">${escapeHtml(date)} · ${escapeHtml(runAt)}（北京时间）${trigger ? ` ｜ ${escapeHtml(trigger)}` : ''}</div>
+      <div style="margin:14px 0 12px 0;">${statCells(stats)}</div>
+      <div style="font-size:13px;color:#374151;text-align:center;">今日完成 <b style="font-size:15px;color:#111827;">${stats.done} / ${stats.total}</b> 项${failed.length ? '，有失败项需处理' : '，全部到位 ✅'}</div>
     </div>
 
-    <div style="${CARD}">
-      <div style="${H2}">🎁 签到成功 · 各获得什么（${gained.length}）</div>
-      ${gained.length
-        ? `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${gainedRows}</table>`
-        : emptyHint('本次没有新签到的奖励')}
+    <div class="rpt-card" style="${CARD}">
+      <div style="${H2}">✅ 签到成功 / 🔁 今日已签 · 明细（${gained.length + already.length}）</div>
+      ${gained.length + already.length
+        ? `<table class="rpt-detail" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;width:100%;max-width:100%;">
+            <colgroup><col style="width:26%"><col style="width:13%"><col style="width:22%"><col style="width:17%"><col style="width:22%"></colgroup>
+            <thead><tr><th style="${TH}">平台 · 账号</th><th style="${TH}">游戏</th><th style="${TH}">角色</th><th style="${TH}">结果</th><th style="${TH}">奖励</th></tr></thead>
+            <tbody>${tableRows}</tbody>
+          </table>`
+        : emptyHint('本次没有签到成功或已签到的项')}
     </div>
 
-    <div style="${CARD}">
-      <div style="${H2}">🔁 检测到已签到（${already.length}）</div>
-      ${already.length ? alreadyRows : emptyHint('无')}
-    </div>
-
-    <div style="${CARD}${failed.length ? 'border-color:#fecaca;background:#fffafa;' : ''}">
+    <div class="rpt-card" style="${CARD}${failed.length ? 'border-color:#fecaca;background:#fffafa;' : ''}">
       <div style="${H2}color:${failed.length ? '#b91c1c' : '#111827'};">❌ 签到失败 · 多次验证后仍未成功（${failed.length}）</div>
-      ${failed.length ? failedRows : '<div style="font-size:13px;color:#15803d;padding:6px 0;">全部签到完成，没有失败项 ✅</div>'}
+      ${failed.length ? failedRows(failed) : '<div style="font-size:13px;color:#15803d;padding:6px 0;">全部签到完成，没有失败项 ✅</div>'}
     </div>
 
     ${noResult}
@@ -155,15 +215,17 @@ function buildHtml({ date, runAt, gained, already, failed, items }) {
 }
 
 /** Actions Job Summary 保留完整明细，便于排查 */
-function buildMarkdown({ date, runAt, seconds, mode, summary, groups, warnings, items, gained, already, failed }) {
+function buildMarkdown({ date, runAt, trigger, seconds, mode, summary, groups, warnings, items, gained, already, failed, stats }) {
   const lines = []
   lines.push(`## 每日签到报告 · ${date}`)
   lines.push('')
-  lines.push(`**执行时间**：${runAt}（北京时间） ｜ **耗时**：${seconds}s ｜ **模式**：${mode}`)
+  lines.push(`**执行时间**：${runAt}（北京时间） ｜ **耗时**：${seconds}s ｜ **模式**：${mode}${trigger ? ` ｜ **触发**：${trigger}` : ''}`)
   lines.push('')
-  lines.push('| 🎁 签到成功 | 🔁 已签到 | ⚠️ 已跳过 | 🛡️ 需验证 | ❌ 失败 |')
+  lines.push(`**今日完成**：${stats.done} / ${stats.total} 项`)
+  lines.push('')
+  lines.push('| ✅ 签到成功 | 🔁 今日已签 | ⚠️ 已跳过 | 🛡️ 需验证 | ❌ 失败 |')
   lines.push('| --- | --- | --- | --- | --- |')
-  lines.push(`| ${gained.length} | ${already.length} | ${summary.warn} | ${summary.captcha} | ${summary.error} |`)
+  lines.push(`| ${stats.success} | ${stats.already} | ${stats.warn} | ${stats.captcha} | ${stats.error} |`)
 
   if (failed.length) {
     lines.push('')
@@ -215,10 +277,10 @@ export function buildTestMail({ runAt }) {
     '',
     '—— 由 GitHub Actions 自动发送',
   ].join('\n')
-  const html = `<div style="padding:24px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',Arial,sans-serif;">
-    <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:24px;">
+  const html = `<div style="padding:24px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',Arial,sans-serif;box-sizing:border-box;width:100%;">
+    <div style="max-width:560px;width:100%;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:24px;box-sizing:border-box;">
       <div style="font-size:20px;font-weight:700;color:#111827;">✅ 邮件通道测试成功</div>
-      <div style="font-size:14px;color:#4b5563;line-height:1.9;margin-top:14px;">
+      <div style="font-size:14px;color:#4b5563;line-height:1.9;margin-top:14px;word-break:break-word;">
         发送时间：${escapeHtml(runAt)}（北京时间）<br>
         SMTP 授权码配置正确，可以正常使用每日签到推送。<br>
         接下来在 Actions 里手动触发一次 <b>normal</b> 模式即可执行真实签到。

@@ -47,6 +47,7 @@ function renderMarkdown(record, keepDays, allDays) {
   lines.push('> 本文件由 GitHub Actions 每日自动更新，请勿手动编辑。')
   lines.push('')
   lines.push(`**最近更新**：${record.runAt}（北京时间）  `)
+  lines.push(`**触发来源**：${record.trigger || '未标注'}  `)
   lines.push(`**保留范围**：最近 ${keepDays} 天，共 ${allDays.length} 条记录  `)
   lines.push(`**本次结论**：${record.summary.bad > 0 ? `⚠️ ${record.summary.bad} 项需处理` : '✅ 全部完成'}`)
   lines.push('')
@@ -105,11 +106,12 @@ function renderMarkdown(record, keepDays, allDays) {
  * 更新记录文件
  * @returns {{ changed: boolean, jsonPath: string, mdPath: string, days: number }}
  */
-export function updateRecords({ date, runAt, items, summary, keepDays = 90 }) {
+export function updateRecords({ date, runAt, trigger = '', items, summary, keepDays = 90 }) {
   const store = readJson()
   const record = {
     date,
     runAt,
+    trigger,
     summary,
     items: items.map(compactItem),
   }
