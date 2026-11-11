@@ -1,23 +1,16 @@
 name: 每日签到
 
+# 外部定时版：由 cron-job.org 调用 GitHub 的 workflow_dispatch API 触发签到。
+#   · 时间只在 cron-job.org 网页设置（时区 Asia/Shanghai），改时间不用再动本文件、不用 push。
+#   · 已移除 GitHub 原生 schedule：本仓库的 schedule 从未成功注册，避免双重触发与重复邮件。
+#   · 触发来源：外部定时传 source=cron，报告与邮件标题显示「⏰ 定时自动」；
+#               网页手动 Run workflow 显示「🖐 手动触发」；push 显示「📦 代码推送」。
 # 自适应版：自动探测项目源码在「仓库根目录」还是「多包了一层 skland-attendance-actions/」。
-# 适合用网页上传（隐藏目录 .github 容易漏传）后在网页上手动新建本文件的情况。
-# 本文件必须放在仓库根目录的 .github/workflows/ 下（网页 Create new file 输入完整路径即可自动建目录）。
-# ⚠️ 临时验证版：只用来确认本仓库的 schedule 定时会不会触发，验证完请换回正式版。
-# 定时点：北京时间 09:30 主验证、09:45 兜底（cron 用 UTC，北京时间 = UTC + 8）。
-#   均避开整点高峰，且幂等：已签到自动跳过，多跑一次不会重复领奖。
-# 验证判据：邮件标题带「⏰ 定时自动」、或 Actions 列表出现 Schedule 触发的运行，才算成功。
-#   注意：提交本文件会立刻因 push 跑一次（📦 代码推送），那是 push 触发，不算 9:30 的验证结果。
-#   新 cron 注册可能需要时间，若 09:30 / 09:45 都没触发，可把时间改到更晚再试一次。
-# 自适应版：自动探测项目源码在「仓库根目录」还是「多包了一层 skland-attendance-actions/」。
-# 本文件必须放在仓库根目录的 .github/workflows/ 下。
+# 本文件必须放在仓库根目录的 .github/workflows/attendance.yml 下。
 # 仓库零写入：只签到 + 发邮件报告，不生成任何记录文件、不 commit 回仓库，仅申请只读检出权限。
 on:
   push:
     branches: [main, master]
-  schedule:
-    - cron: '56 1 * * *'   # 北京 09:30 主验证
-    - cron: '59 1 * * *'   # 北京 09:45 兜底
   workflow_dispatch:
     inputs:
       mode:
@@ -31,6 +24,14 @@ on:
           - test_mail         # 只发一封测试邮件
           - probe_nanocloud   # 只探测 NanoCloud 接口原始响应，不签到
           - check             # 凭据体检：验证各 Secret 是否有效，不签到
+      source:
+        description: 触发来源（外部定时服务固定填 cron，网页手动保持 manual）
+        required: false
+        default: manual
+        type: choice
+        options:
+          - manual
+          - cron
 
 permissions:
   contents: read
@@ -86,6 +87,7 @@ jobs:
         env:
           DIR: ${{ steps.locate.outputs.dir }}
           RUN_MODE: ${{ inputs.mode || 'normal' }}
+          DISPATCH_SOURCE: ${{ inputs.source || 'manual' }}
           SKLAND_TOKENS: ${{ secrets.SKLAND_TOKENS }}
           MYS_COOKIES: ${{ secrets.MYS_COOKIES }}
           NANOCLOUD_ACCOUNTS: ${{ secrets.NANOCLOUD_ACCOUNTS }}
