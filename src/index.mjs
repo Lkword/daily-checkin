@@ -31,6 +31,11 @@ const log = message => console.log(message)
 /** GitHub Actions 内置事件名 -> 中文触发来源；本地运行则为「本地」 */
 function triggerSource() {
   const name = process.env.GITHUB_EVENT_NAME || ''
+  // 外部定时服务（cron-job.org）通过 workflow_dispatch 触发，并带 source=cron。
+  // 让它与网页手动点击区分开：报告与邮件标题仍显示「⏰ 定时自动」，睡醒一眼可确认定时任务活着。
+  if (name === 'workflow_dispatch' && String(process.env.DISPATCH_SOURCE || '').trim() === 'cron') {
+    return { label: '⏰ 定时自动', short: '⏰自动' }
+  }
   const map = {
     schedule: { label: '⏰ 定时自动', short: '⏰自动' },
     workflow_dispatch: { label: '🖐 手动触发', short: '🖐手动' },
