@@ -12,8 +12,8 @@ on:
   push:
     branches: [main, master]
   schedule:
-    - cron: '30 23 * * *'
-    - cron: '52 23 * * *'
+    - cron: '17 23 * * *'
+    - cron: '43 23 * * *'
   workflow_dispatch:
     inputs:
       mode:
