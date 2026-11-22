@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 替换单个 GitHub Secret（凭证失效后使用）
 #
-# 只更新你指定的那一个 Secret，不需要重填全部 6 个。
+# 只更新你指定的那一个 Secret，不需要重填全部 5 个。
 #   · 不回显输入   · 不打印凭据内容   · 不写入仓库文件   · 不需要 GitHub 账号密码
 #   · 全程走 gh secret set，不需要额外的管理员 PAT
 #
@@ -20,7 +20,7 @@ SECRET="${1:-}"
 REPO="${2:-}"
 USE_STDIN="${3:-}"
 
-KEYS=(SKLAND_TOKENS MYS_COOKIES NANOCLOUD_ACCOUNTS QQ_EMAIL_USER QQ_EMAIL_PASS QQ_EMAIL_TO)
+KEYS=(SKLAND_TOKENS MYS_COOKIES QQ_EMAIL_USER QQ_EMAIL_PASS QQ_EMAIL_TO)
 
 if [ -z "$SECRET" ]; then
   echo "用法： $0 <Secret 名> [owner/repo] [--stdin]" >&2

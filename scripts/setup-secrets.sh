@@ -12,7 +12,7 @@ set -euo pipefail
 
 REPO="${1:-}"
 ENV_FILE="${ENV_FILE:-.env}"
-KEYS=(SKLAND_TOKENS MYS_COOKIES NANOCLOUD_ACCOUNTS QQ_EMAIL_USER QQ_EMAIL_PASS QQ_EMAIL_TO)
+KEYS=(SKLAND_TOKENS MYS_COOKIES QQ_EMAIL_USER QQ_EMAIL_PASS QQ_EMAIL_TO)
 
 if ! command -v gh >/dev/null 2>&1; then
   echo "✗ 未安装 GitHub CLI (gh)。请先安装：https://cli.github.com/" >&2
