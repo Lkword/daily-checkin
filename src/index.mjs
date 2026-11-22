@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 /**
  * 每日签到入口
- * 森空岛（明日方舟 / 终末地）+ 米游社（绝区零）+ NanoCloud -> 报告 -> 邮件推送
+ * 森空岛（明日方舟 / 终末地）+ 米游社（绝区零）-> 报告 -> 邮件推送
  *
  * 只做签到，不往仓库写任何运行产物（无 RECORDS.md / records.json、无自动 commit）。
  * 结果只出现在 Actions 日志、Job Summary 与邮件里，出问题看这三处即可。
  *
  * RUN_MODE:
- *   normal           正常签到（默认）
- *   dry_run          只检查配置，不联网、不发信
- *   test_mail        只发一封测试邮件，不签到
- *   probe_nanocloud  只探测 NanoCloud 接口原始响应，不签到、不发信
- *   check            凭据体检：只读验证各 Secret 是否有效，不签到
+ *   normal     正常签到（默认）
+ *   dry_run    只检查配置，不联网、不发信
+ *   test_mail  只发一封测试邮件，不签到
+ *   check      凭据体检：只读验证各 Secret 是否有效，不签到
  */
 import { appendFileSync } from 'node:fs'
 import process from 'node:process'
@@ -19,7 +18,6 @@ import { buildCheckReport, runCredentialCheck } from './check.mjs'
 import { configSummary, configWarnings, loadConfig } from './config.mjs'
 import { replaceHint } from './credentials.mjs'
 import { sendMail } from './mail.mjs'
-import { probeNanocloud, runNanocloud } from './nanocloud.mjs'
 import { buildReport, buildTestMail } from './report.mjs'
 import { makeItem } from './results.mjs'
 import { runSkland } from './skland.mjs'
@@ -66,7 +64,7 @@ async function main() {
   const { label: trigger, short: triggerShort } = triggerSource()
 
   console.log('==================================================')
-  console.log('  每日签到 · 森空岛 + 米游社 + NanoCloud')
+  console.log('  每日签到 · 森空岛 + 米游社')
   console.log('==================================================')
   console.log(configSummary(cfg))
   const warnings = configWarnings(cfg)
@@ -78,13 +76,7 @@ async function main() {
     return
   }
 
-  // 模式二：只探测 NanoCloud 接口（不签到，用于首次适配）
-  if (cfg.mode === 'probe_nanocloud') {
-    await probeNanocloud(cfg, log)
-    return
-  }
-
-  // 模式三：只测试邮件通道
+  // 模式二：只测试邮件通道
   if (cfg.mode === 'test_mail') {
     const mail = buildTestMail({ runAt })
     try {
@@ -102,7 +94,7 @@ async function main() {
     return
   }
 
-  // 模式四：凭据体检（只读，不签到；结果写日志 + Job Summary，并发一封体检邮件）
+  // 模式三：凭据体检（只读，不签到；结果写日志 + Job Summary，并发一封体检邮件）
   if (cfg.mode === 'check') {
     console.log('\n[check] 凭据体检：只读验证各 Secret，不执行签到。\n')
     const rows = await runCredentialCheck(cfg, log)
@@ -124,7 +116,7 @@ async function main() {
     return
   }
 
-  // 模式五：正常签到
+  // 模式四：正常签到
   const items = []
 
   if (cfg.sklandTokens.length > 0) {
@@ -146,18 +138,6 @@ async function main() {
     catch (error) {
       items.push(makeItem({
         platform: '米游社', account: '米游社 #1', game: '绝区零', character: '—',
-        status: 'error', message: `模块执行异常：${safeError(error)}`,
-      }))
-    }
-  }
-
-  if (cfg.nanocloudAccounts.length > 0) {
-    try {
-      items.push(...await runNanocloud(cfg, log))
-    }
-    catch (error) {
-      items.push(makeItem({
-        platform: 'NanoCloud', account: 'NanoCloud #1', game: '每日签到', character: '—',
         status: 'error', message: `模块执行异常：${safeError(error)}`,
       }))
     }

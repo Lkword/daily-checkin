@@ -22,11 +22,6 @@ export const SECRETS = {
     get: '登录米游社 → 绝区零签到页 → F12 → Network → 刷新 → 复制完整 Cookie',
     format: '一整行 xxx=yyy; …，须含 cookie_token_v2 / ltoken_v2；多账号用换行或 ### 分隔',
   },
-  NANOCLOUD_ACCOUNTS: {
-    platform: 'NanoCloud 加速器',
-    get: '填注册邮箱:密码（脚本自动换取 token），或抓包得到的 token:xxxx',
-    format: '邮箱:密码，每行一个；多账号用换行或 ### 分隔',
-  },
   QQ_EMAIL_PASS: {
     platform: '邮件推送（QQ / 163 / 126 等）',
     get: '在邮箱网页版「设置 → POP3/SMTP/IMAP」重新生成 SMTP 授权码（不是登录密码）',
