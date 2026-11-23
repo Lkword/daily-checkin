@@ -50,6 +50,43 @@ function formatEndfieldAwards(awardIds = [], resourceInfoMap = {}) {
   }).join('、')
 }
 
+/** 从 resourceInfoMap 或条目自身解析单条奖励文案 */
+function resolveAwardEntry(entry, resourceInfoMap = {}) {
+  if (!entry) return ''
+  const key = entry.resourceId ?? entry.awardId ?? entry.id
+  const info = key !== undefined ? resourceInfoMap?.[key] : null
+  const name = entry.resource?.name ?? info?.name ?? entry.name
+  if (!name) return ''
+  const count = entry.count ?? info?.count ?? entry.resource?.count ?? 1
+  return `「${name}」${count}个`
+}
+
+/** 今日已签时，从签到状态里提取今天对应的奖励文案（明日方舟优先看 records，终末地看 calendar 最后一项已完成记录） */
+export function extractTodayAward(status) {
+  if (!status || typeof status !== 'object') return ''
+  const resourceInfoMap = status.resourceInfoMap ?? {}
+  const today = beijingDate()
+
+  // 1) 优先从当天的 records 提取（明日方舟会记录当天领取的 resourceId / count，支持单日多条奖励）
+  if (Array.isArray(status.records) && status.records.length > 0) {
+    const todayRecords = status.records.filter(r => r?.ts != null && shanghaiDayOf(r.ts) === today)
+    const formatted = todayRecords
+      .map(r => resolveAwardEntry(r, resourceInfoMap))
+      .filter(Boolean)
+    if (formatted.length > 0) return formatted.join('、')
+  }
+
+  // 2) 回退到 calendar 中最后一条 done === true 的项（终末地及无 records 时的明日方舟）
+  if (Array.isArray(status.calendar) && status.calendar.length > 0) {
+    const doneDays = status.calendar.filter(day => day?.done)
+    if (doneDays.length > 0) {
+      return resolveAwardEntry(doneDays[doneDays.length - 1], resourceInfoMap)
+    }
+  }
+
+  return ''
+}
+
 function characterLabel(character, gameName, anonymous) {
   // 终末地昵称在 defaultRole 里；明日方舟昵称格式是「名字#数字」
   if (character.gameId === 3) {
@@ -129,7 +166,8 @@ async function attendCharacter(client, character, cfg, account, log) {
     const signDays = countSignedDays(status)
 
     if (isTodayAttended(status)) {
-      return makeItem({ ...base, status: 'already', message: '今天已经签到过了', signDays })
+      const award = extractTodayAward(status)
+      return makeItem({ ...base, status: 'already', message: '今天已经签到过了', award, signDays })
     }
 
     const data = await retry(() => client.collections.game.attendance(query), retryOpts)
@@ -164,7 +202,7 @@ export async function runSkland(cfg, log = () => {}) {
     const base = { platform: '森空岛', account, game: '—', character: '—' }
     log(`\n[森空岛] 处理账号 ${index + 1}/${cfg.sklandTokens.length}`)
 
-        const client = createClient({ timeout: 30_000 })
+    const client = createClient({ timeout: 30_000 })
 
     const initOpts = {
       retries: cfg.maxRetries,
@@ -190,7 +228,6 @@ export async function runSkland(cfg, log = () => {}) {
     try {
       ({ list } = await retry(() => client.collections.player.getBinding(), initOpts))
     }
-
     catch (error) {
       items.push(makeItem({
         ...base,
