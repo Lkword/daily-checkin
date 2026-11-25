@@ -13,7 +13,7 @@
 
 export const SECRETS = {
   SKLAND_TOKENS: {
-    platform: '森空岛（明日方舟 / 终末地）',
+    platform: '森空岛（明日方舟）',
     get: '鹰角通行证登录后打开 https://web-api.hypergryph.com/account/info/hg，复制 data.content 的值',
     format: '几十字符的紧凑串（无 = 号）；多账号用英文逗号分隔',
   },

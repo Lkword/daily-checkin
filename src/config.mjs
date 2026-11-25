@@ -120,7 +120,7 @@ export function configSummary(cfg) {
 export function configWarnings(cfg) {
   const warnings = []
   if (cfg.sklandTokens.length === 0)
-    warnings.push('森空岛（明日方舟 / 终末地）未启用：未配置 SKLAND_TOKENS')
+    warnings.push('森空岛（明日方舟）未启用：未配置 SKLAND_TOKENS')
   if (cfg.mysCookies.length === 0)
     warnings.push('米游社绝区零未启用：未配置 MYS_COOKIES')
   if (!cfg.mail.user || !cfg.mail.pass)

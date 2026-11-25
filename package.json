@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "森空岛（明日方舟 / 终末地）+ 米游社（绝区零）每日自动签到，结果推送邮箱（QQ / 163 / 126 等），仓库零写入",
+  "description": "森空岛（明日方舟）+ 米游社（绝区零）每日自动签到，结果推送邮箱（QQ / 163 / 126 等），仓库零写入",
   "license": "MIT",
   "engines": {
     "node": ">=20.18.0"
