@@ -49,6 +49,68 @@ export function parseMysCookies(raw) {
     .filter(Boolean)
 }
 
+// JSON 保留密码中的空格、分隔符；简写仅切分第一个分隔符。
+function parseNanoAccounts(raw) {
+  const text = String(raw ?? '').trim()
+  if (!text) return []
+  let rows
+  if (/^[\[{]/.test(text)) {
+    try {
+      const json = JSON.parse(text)
+      rows = Array.isArray(json) ? json : [json]
+    }
+    catch { return [{ invalid: true }] }
+  }
+  else rows = text.split(/\r?\n/).filter(row => row.trim())
+
+  const seen = new Set()
+  const accounts = []
+  for (let row of rows) {
+    if (typeof row === 'string') {
+      const pair = row.match(/^\s*([^\s@|:#&]+@[^\s@|:#&]+)[|:#&](.+)$/)
+      row = pair && { email: pair[1], password: pair[2] }
+    }
+    const email = typeof row?.email === 'string' ? row.email.trim() : ''
+    if (!/^[^@\s]+@[^@\s]+$/.test(email) || typeof row?.password !== 'string' || !row.password) {
+      accounts.push({ invalid: true })
+      continue
+    }
+    if (seen.has(email.toLowerCase())) continue
+    seen.add(email.toLowerCase())
+    accounts.push({ email, password: row.password })
+  }
+  return accounts
+}
+
+function nanoConfig(env) {
+  const accounts = parseNanoAccounts(env.NANOCLOUD_ACCOUNTS)
+  const scheme = (env.NANOCLOUD_AUTH_SCHEME || 'auto').trim().toLowerCase()
+  const settings = { accounts, scheme, verify: isTrue(env.NANOCLOUD_VERIFY, true),
+    probe: isTrue(env.NANOCLOUD_PROBE), userAgent: env.NANOCLOUD_USER_AGENT || 'daily-checkin/1.0' }
+  if (!accounts.length) return settings
+  if (!['auto', 'raw', 'bearer'].includes(scheme))
+    return { ...settings, error: 'NANOCLOUD_AUTH_SCHEME 仅支持 auto、raw、bearer' }
+  try {
+    const base = new URL(env.NANOCLOUD_BASE_URL)
+    if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/' || base.search || base.hash)
+      throw new Error()
+    function endpoint(path) {
+      const url = new URL(path, base)
+      if (!path.startsWith('/') || url.origin !== base.origin || url.username || url.password || url.search || url.hash)
+        throw new Error()
+      return url.href
+    }
+    const login = endpoint(env.NANOCLOUD_LOGIN_PATH || '/api/v1/passport/auth/login')
+    const status = endpoint(env.NANOCLOUD_STATUS_PATH || '/api/v1/user/checkinStatus')
+    const checkin = endpoint(env.NANOCLOUD_CHECKIN_PATH || '/api/v1/user/checkin')
+    if (new Set([login, status, checkin]).size !== 3) throw new Error()
+    return { ...settings, login, status, checkin }
+  }
+  catch {
+    return { ...settings, error: '请设置可信的 HTTPS 站点 NANOCLOUD_BASE_URL，并检查三个不同的接口路径' }
+  }
+}
+
 /** 常见邮箱的 SMTP 主机：按发件人域名自动识别，QQ 之外的邮箱无需额外配置 */
 const SMTP_HOSTS = {
   'qq.com': 'smtp.qq.com',
@@ -74,9 +136,9 @@ export function inferSmtpHost(user) {
 }
 
 export function loadConfig(env = process.env) {
-  const mode = ['normal', 'dry_run', 'test_mail', 'check'].includes(String(env.RUN_MODE || '').trim())
-    ? String(env.RUN_MODE).trim()
-    : 'normal'
+  const mode = String(env.RUN_MODE || 'normal').trim()
+  if (!['normal', 'dry_run', 'test_mail', 'check', 'probe_nanocloud'].includes(mode))
+    throw new Error('未知 RUN_MODE，已停止，未执行签到')
 
   const mailUser = String(env.QQ_EMAIL_USER || '').trim()
 
@@ -84,6 +146,7 @@ export function loadConfig(env = process.env) {
     mode,
     sklandTokens: parseSklandTokens(env.SKLAND_TOKENS),
     mysCookies: parseMysCookies(env.MYS_COOKIES),
+    nano: nanoConfig(env),
     mail: {
       user: mailUser,
       pass: String(env.QQ_EMAIL_PASS || '').trim(),
@@ -108,6 +171,7 @@ export function configSummary(cfg) {
     `运行模式      : ${cfg.mode}`,
     `森空岛账号数  : ${cfg.sklandTokens.length}`,
     `米游社账号数  : ${cfg.mysCookies.length}`,
+    `NanoCloud     : ${cfg.nano.accounts.filter(a => !a.invalid).length} 个账号${cfg.nano.probe || cfg.mode === 'probe_nanocloud' ? '（只读）' : ''}`,
     `邮件发件人    : ${cfg.mail.user ? '已配置' : '未配置'}`,
     `邮件授权码    : ${cfg.mail.pass ? '已配置' : '未配置'}`,
     `邮件服务器    : ${cfg.mail.host}`,
@@ -119,13 +183,17 @@ export function configSummary(cfg) {
 
 export function configWarnings(cfg) {
   const warnings = []
+  if (cfg.nano.error) warnings.push(`NanoCloud：${cfg.nano.error}`)
+  if (cfg.nano.accounts.some(a => a.invalid)) warnings.push('NANOCLOUD_ACCOUNTS 存在格式错误，请使用 email、password 组成的 JSON 数组')
+  if (cfg.nano.probe && cfg.mode === 'normal') warnings.push('NANOCLOUD_PROBE 已开启，NanoCloud 只读，不提交签到')
+  if (cfg.mode === 'probe_nanocloud') return warnings
   if (cfg.sklandTokens.length === 0)
     warnings.push('森空岛（明日方舟）未启用：未配置 SKLAND_TOKENS')
   if (cfg.mysCookies.length === 0)
     warnings.push('米游社绝区零未启用：未配置 MYS_COOKIES')
   if (!cfg.mail.user || !cfg.mail.pass)
     warnings.push('邮件推送未启用：邮箱账号 / SMTP 授权码（QQ_EMAIL_USER / QQ_EMAIL_PASS）未配置完整，结果仅写入 Actions 日志与 Job Summary')
-  if (cfg.sklandTokens.length === 0 && cfg.mysCookies.length === 0)
+  if (!cfg.sklandTokens.length && !cfg.mysCookies.length && !cfg.nano.accounts.some(a => !a.invalid))
     warnings.push('没有任何账号，本次不会执行任何签到')
   return warnings
 }

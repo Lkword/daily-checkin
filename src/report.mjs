@@ -44,8 +44,10 @@ export function buildReport(items, { date, runAt, trigger = '', triggerShort = '
   }
 
   const subjectStatus = failed.length > 0
-    ? `❌ ${failed.length} 项签到失败`
-    : gained.length > 0 ? `✅ 获得 ${gained.length} 项奖励` : '🔁 今日均已签到'
+    ? `❌ ${failed.length} 项需检查`
+    : !items.length ? '没有签到任务'
+      : stats.warn ? `已完成 ${done} 项，跳过 ${stats.warn} 项`
+        : gained.length ? `✅ 签到成功 ${gained.length} 项` : '🔁 今日均已签到'
   const subject = `【每日签到】${date} ${subjectStatus}${triggerShort ? ` · ${triggerShort}` : ''}`
 
   const ctx = { date, runAt, trigger, seconds, mode, summary, groups, warnings, items, gained, already, failed, stats }
@@ -77,9 +79,12 @@ function buildText({ date, runAt, trigger, gained, already, failed, items, stats
       lines.push(`  · ${icon} ${fullLabel(item)} → ${label}${item.award ? `，${item.award}` : ''}`)
   }
 
+  for (const item of items.filter(item => item.status === 'warn')) {
+    lines.push(`  · 已跳过 ${fullLabel(item)}：${item.message}`)
+  }
   lines.push('')
-  lines.push(`❌ 签到失败 · 多次验证后仍未成功（${failed.length}）`)
-  if (failed.length === 0) lines.push('  无，全部签到完成 ✅')
+  lines.push(`❌ 失败或未确认（${failed.length}）`)
+  if (failed.length === 0) lines.push('  无')
   else {
     for (const item of failed) {
       const meta = STATUS_META[item.status] ?? STATUS_META.error
@@ -201,8 +206,9 @@ function buildHtml({ date, runAt, trigger, gained, already, failed, items, stats
     </div>
 
     <div class="rpt-card" style="${CARD}${failed.length ? 'border-color:#fecaca;background:#fffafa;' : ''}">
-      <div style="${H2}color:${failed.length ? '#b91c1c' : '#111827'};">❌ 签到失败 · 多次验证后仍未成功（${failed.length}）</div>
-      ${failed.length ? failedRows(failed) : '<div style="font-size:13px;color:#15803d;padding:6px 0;">全部签到完成，没有失败项 ✅</div>'}
+      ${items.filter(item => item.status === 'warn').map(item => `<p>已跳过 ${escapeHtml(fullLabel(item))}：${escapeHtml(item.message)}</p>`).join('')}
+      <div style="${H2}color:${failed.length ? '#b91c1c' : '#111827'};">❌ 失败或未确认（${failed.length}）</div>
+      ${failed.length ? failedRows(failed) : emptyHint('没有失败项')}
     </div>
 
     ${noResult}
@@ -229,7 +235,7 @@ function buildMarkdown({ date, runAt, trigger, seconds, mode, summary, groups, w
 
   if (failed.length) {
     lines.push('')
-    lines.push('### ❌ 多次验证后仍失败')
+    lines.push('### ❌ 失败或未确认')
     lines.push('')
     for (const item of failed) {
       lines.push(`- **${fullLabel(item)}** → ${item.message}${item.attempts ? `（已尝试 ${item.attempts} 次）` : ''}${item.hint ? `；${item.hint}` : ''}`)

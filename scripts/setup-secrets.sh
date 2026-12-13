@@ -12,7 +12,7 @@ set -euo pipefail
 
 REPO="${1:-}"
 ENV_FILE="${ENV_FILE:-.env}"
-KEYS=(SKLAND_TOKENS MYS_COOKIES QQ_EMAIL_USER QQ_EMAIL_PASS QQ_EMAIL_TO)
+KEYS=(SKLAND_TOKENS MYS_COOKIES NANOCLOUD_ACCOUNTS QQ_EMAIL_USER QQ_EMAIL_PASS QQ_EMAIL_TO)
 
 if ! command -v gh >/dev/null 2>&1; then
   echo "✗ 未安装 GitHub CLI (gh)。请先安装：https://cli.github.com/" >&2
@@ -61,6 +61,12 @@ for key in "${KEYS[@]}"; do
   printf '%s' "$value" | gh secret set "$key" ${GH_ARGS[@]+"${GH_ARGS[@]}"}
   echo "✓ $key 已写入 Secrets"
 done
+
+nano_url="$(read_env NANOCLOUD_BASE_URL)"
+if [ -n "$nano_url" ]; then
+  printf '%s' "$nano_url" | gh variable set NANOCLOUD_BASE_URL ${GH_ARGS[@]+"${GH_ARGS[@]}"}
+  echo "NANOCLOUD_BASE_URL 已写入 Variables"
+fi
 
 # SMTP 主机是公开配置，写成 Repository Variable（不是 Secret）；留空则由脚本按邮箱域名自动识别
 host_value="$(read_env QQ_EMAIL_HOST)"

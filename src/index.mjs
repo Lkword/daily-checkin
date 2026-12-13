@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 每日签到入口
- * 森空岛（明日方舟）+ 米游社（绝区零）-> 报告 -> 邮件推送
+ * 森空岛（明日方舟）+ 米游社（绝区零）+ NanoCloud -> 报告 -> 邮件推送
  *
  * 只做签到，不往仓库写任何运行产物（无 RECORDS.md / records.json、无自动 commit）。
  * 结果只出现在 Actions 日志、Job Summary 与邮件里，出问题看这三处即可。
@@ -11,6 +11,7 @@
  *   dry_run    只检查配置，不联网、不发信
  *   test_mail  只发一封测试邮件，不签到
  *   check      凭据体检：只读验证各 Secret 是否有效，不签到
+ *   probe_nanocloud  只查询 NanoCloud 今日状态，不签到、不发信
  */
 import { appendFileSync } from 'node:fs'
 import process from 'node:process'
@@ -18,6 +19,7 @@ import { buildCheckReport, runCredentialCheck } from './check.mjs'
 import { configSummary, configWarnings, loadConfig } from './config.mjs'
 import { replaceHint } from './credentials.mjs'
 import { sendMail } from './mail.mjs'
+import { runNanoCloud } from './nanocloud.mjs'
 import { buildReport, buildTestMail } from './report.mjs'
 import { makeItem } from './results.mjs'
 import { runSkland } from './skland.mjs'
@@ -64,7 +66,7 @@ async function main() {
   const { label: trigger, short: triggerShort } = triggerSource()
 
   console.log('==================================================')
-  console.log('  每日签到 · 森空岛 + 米游社')
+  console.log('  每日签到 · 森空岛 + 米游社 + NanoCloud')
   console.log('==================================================')
   console.log(configSummary(cfg))
   const warnings = configWarnings(cfg)
@@ -73,6 +75,19 @@ async function main() {
   // 模式一：只检查配置
   if (cfg.mode === 'dry_run') {
     console.log('\n[dry_run] 配置检查完成：未发起任何网络请求，未发送邮件。')
+    return
+  }
+
+  if (cfg.mode === 'probe_nanocloud') {
+    const rows = await runNanoCloud(cfg, log)
+    const lines = ['## NanoCloud 只读状态（未签到、未发信）', '']
+    if (!rows.length) lines.push('未配置 NANOCLOUD_ACCOUNTS')
+    for (const row of rows) {
+      lines.push(`- ${row.account}：${row.message}`)
+    }
+    console.log(lines.join('\n'))
+    writeJobSummary(lines.join('\n'))
+    if (!rows.length || rows.some(row => row.status === 'error')) process.exitCode = 1
     return
   }
 
@@ -118,6 +133,8 @@ async function main() {
 
   // 模式四：正常签到
   const items = []
+  if (cfg.nano.accounts.length) items.push(...await runNanoCloud(cfg, log))
+  else log('  NanoCloud：未配置 NANOCLOUD_ACCOUNTS，未执行（这次运行可能仍在使用旧代码）')
 
   if (cfg.sklandTokens.length > 0) {
     try {

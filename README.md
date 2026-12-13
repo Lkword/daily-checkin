@@ -1,8 +1,19 @@
 # 每日签到助手 · GitHub Actions 版
 
-每天北京时间 **早上 7:30 自动签到**：**森空岛（明日方舟）**、**米游社（绝区零·国服）**。结果汇总成报告发到**你自己的邮箱**（QQ / 163 / 126 / Gmail 等均可），仓库只存代码、不写入任何运行记录。
+支持森空岛（明日方舟）、米游社（绝区零·国服）和 NanoCloud。结果写入 Actions 摘要，可选邮件推送。
 
-不需要手机常驻、不需要服务器、不需要 Android 环境，全部跑在 GitHub Actions 上。**第一次把代码传进仓库就会立刻签到一次**，之后每天早上 7:30 自动执行。
+## 启用 NanoCloud
+
+1. 在仓库 Settings → Secrets and variables → Actions → Variables 中设置 `NANOCLOUD_BASE_URL` 为本人确认的官方 HTTPS 站点根地址，不含路径、查询参数或账号信息。不会自动使用旧 IP 或跳过证书校验。
+2. 在同一页面的 Secrets 中设置 `NANOCLOUD_ACCOUNTS`。推荐填写一行 JSON，多账号增加数组元素：
+
+```json
+[{"email":"user@example.com","password":"替换为本人密码"}]
+```
+
+3. 在 Actions → 每日签到 → Run workflow 选 `probe_nanocloud`，只登录并读取今日状态，不签到、不发邮件。确认识别正常后，选 `normal` 执行正式签到。**推送到 main 或 master 也会触发 normal**，已有凭据时可在推送前设置变量 `NANOCLOUD_PROBE=true`，确认后改回 `false`。该开关不影响其他平台。
+
+支持每行 `邮箱|密码` 简写；密码含特殊字符时优先使用 JSON。邮箱去重，保留第一项。默认 POST 登录、GET 状态、POST 签到，接口路径沿用原工作流。只在明确未签时提交一次，超时只复查；无法识别状态时停止该账号，不输出原始响应。原包不含服务端响应样例，实际兼容性以只读查询和正式签到结果为准。
 
 ---
 
@@ -12,7 +23,7 @@
 
 1. 🎁 **签到成功 · 各获得什么** —— 逐项列出奖励
 2. 🔁 **检测到已签到** —— 先查状态，能检测到就直接说「已签到」，不重复签到
-3. ❌ **签到失败 · 多次验证后仍未成功** —— 点名、原因、**已尝试次数**，每项都经过重试 + 签到后复查状态才判定
+3. ❌ **失败或未确认**：列出原因及已知尝试次数，区分未确认与已签到。
 
 ---
 
@@ -22,12 +33,13 @@
 | --- | --- | --- | --- |
 | 森空岛 | 明日方舟 | `SKLAND_TOKENS` | 今日是否已签、本月累计天数、当日奖励 |
 | 米游社 | 绝区零（国服） | `MYS_COOKIES` | 今日是否已签、本月累计天数、当日奖励、验证码识别 |
+| NanoCloud | 每日签到 | `NANOCLOUD_ACCOUNTS` | 签到前查询、单次提交、签后复查 |
 
 其他能力：
 
-- **早上 7:30 自动签到**：北京时间 `07:30` 主执行、`07:52` 复查补签；两次幂等，已签到自动跳过。错开 GitHub 整点高峰，睡醒即可看到报告确认定时跑过。
+- **外部定时**：沿用已有定时服务，工作流本身没有 GitHub 原生 schedule。
 - **首次导入即运行**：`push` 触发工作流，上传代码后无论当前几点都会先签一次。
-- **失败重试 + 二次验证**：每个账号最多重试 `MAX_RETRIES`（默认 4）次，多次验证仍失败才写进邮件的失败清单。
+- **失败重试**：NanoCloud 只重试状态读取，最多重试两次，受 `MAX_RETRIES` 限制。
 - **HTML 邮件报告**：QQ / 163 / 126 / Gmail 等通用，按发件邮箱域名自动选 SMTP 主机；465/SSL 优先，失败自动降级 587/STARTTLS。
 - **仓库零写入**：不生成 `RECORDS.md` / `records.json`，不自动 commit；结果只在邮件、Actions 日志与 Job Summary 里，出问题看这三处再改代码。
 - **凭据体检 `check` 模式**：填好或换完 Secrets 后随时跑一次，**只读验证每个凭证是否有效**，不签到、不用等定时；结果写进日志 / Job Summary，并发一封体检邮件。
@@ -66,6 +78,7 @@
 | --- | --- |
 | `SKLAND_TOKENS` | 森空岛凭据，多账号用英文逗号分隔 |
 | `MYS_COOKIES` | 米游社完整 Cookie，多账号用换行或 `###` 分隔 |
+| `NANOCLOUD_ACCOUNTS` | 本人账号 JSON 数组，另需设置变量 `NANOCLOUD_BASE_URL` |
 | `QQ_EMAIL_USER` | 发件邮箱，如 `123456789@qq.com` 或 `yourname@163.com`（名字是历史遗留，163 等其他邮箱一样能用） |
 | `QQ_EMAIL_PASS` | 该邮箱的 **SMTP 授权码**（不是邮箱登录密码） |
 | `QQ_EMAIL_TO` | 可选，留空则发给自己 |
@@ -89,7 +102,7 @@ gh auth login
 ./scripts/setup-secrets.sh owner/repo      # 或显式指定仓库
 ```
 
-脚本只读取 `.env` 里的 5 个敏感项，用 `gh secret set` 写入，不打印、不上传、不提交。也可以直接在 GitHub 网页逐项粘贴。
+脚本将 `.env` 中的敏感项写入仓库 Secrets，站点地址和邮件主机写入 Variables。也可以直接在 GitHub 网页逐项填写。
 
 ### 4. 获取各平台凭据
 
@@ -129,6 +142,7 @@ gh auth login
 | `check` | **凭据体检**：只读验证各 Secret 是否有效，不签到、不发正式报告 | ① 填完 / 换完 Secrets 先跑这个 |
 | `test_mail` | 只发测试邮件 | ② 确认能收到邮件 |
 | `dry_run` | 只检查配置，不联网、不发信 | ③ 确认账号数量 |
+| `probe_nanocloud` | 只登录并读取 NanoCloud 状态，不发信 | 确认站点和状态字段 |
 | `normal` | 完整签到 + 发邮件报告 | ④ 真实签到 |
 
 ---
@@ -155,7 +169,7 @@ gh auth login
 
 **第 4 步 · 之后全自动，不用再管**
 
-每天北京时间 `07:30` 主执行、`07:52` 复查补签。你什么都不用做，看邮件即可；邮件标题会带触发来源（⏰ 定时自动 / 🖐 手动触发），一眼确认是不是定时任务跑的。GitHub 定时任务偶有延迟，属正常。
+已有外部定时服务的仓库沿用原设置。新仓库需另行配置定时，否则只在推送和手动触发时执行。
 
 > 仅在凭证失效、或想临时补签时才需要手动 `Run workflow`。换完凭证记得再跑一次 `check` 确认变 ✅。
 
@@ -191,7 +205,7 @@ gh auth login                              # 首次，浏览器授权
 ./scripts/replace-secret.sh MYS_COOKIES owner/repo   # 或显式指定仓库
 ```
 
-脚本只改这一个 Secret，输入不回显、内容不打印、不写进仓库，也不需要 GitHub 密码。可替换的取值：`SKLAND_TOKENS`、`MYS_COOKIES`、`QQ_EMAIL_USER`、`QQ_EMAIL_PASS`、`QQ_EMAIL_TO`。
+脚本只改指定的 Secret，包括 `NANOCLOUD_ACCOUNTS`，输入不回显，内容不写进仓库。
 
 ### 5. 换完立刻验证
 
@@ -201,7 +215,7 @@ gh auth login                              # 首次，浏览器授权
 
 ## 定时规则
 
-`cron` 用 **UTC**（北京时间 = UTC + 8）：
+外部服务以 `workflow_dispatch` 触发 `attendance.yml`，输入 `mode=normal`、`source=cron`。若选用北京时间，直接按当地时间设置；下表仅为 UTC 示例：
 
 | cron | 北京时间 | 用途 |
 | --- | --- | --- |
@@ -223,6 +237,10 @@ gh auth login                              # 首次，浏览器授权
 | `FAIL_ON_ERROR` | `false` | 有失败时让 Actions 标红 |
 | `MYS_ZZZ_ACT_ID` | `e202406242138391` | 绝区零活动 ID |
 | `MYS_APP_VERSION` / `MYS_DS_SALT` | `2.117.0` / `4751…` | 米游社 DS 签名参数 |
+| `NANOCLOUD_PROBE` | `false` | `true` 时正常任务中 NanoCloud 仅查询 |
+| `NANOCLOUD_VERIFY` | `true` | 签后复查；即使关闭，响应不明确时仍复查 |
+| `NANOCLOUD_AUTH_SCHEME` | `auto` | 认证头格式，支持 `auto`、`bearer`、`raw` |
+| `NANOCLOUD_LOGIN_PATH` / `NANOCLOUD_STATUS_PATH` / `NANOCLOUD_CHECKIN_PATH` | 见工作流 | 同站点的不同接口路径 |
 
 ---
 
@@ -233,7 +251,8 @@ gh auth login                              # 首次，浏览器授权
 ```bash
 npm ci
 cp .env.example .env      # 填入凭据
-node --env-file=.env src/index.mjs
+node --env-file=.env src/index.mjs   # 示例默认 dry_run
+RUN_MODE=normal node --env-file=.env src/index.mjs  # 正式签到
 RUN_MODE=check node --env-file=.env src/index.mjs   # 凭据体检（只读）
 # 或等价地： npm run verify
 ```

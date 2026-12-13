@@ -15,6 +15,7 @@
  */
 import { replaceDetail, replaceHint } from './credentials.mjs'
 import { verifyMail } from './mail.mjs'
+import { runNanoCloud } from './nanocloud.mjs'
 import { verifyMysCookie } from './zzz.mjs'
 import { verifySklandToken } from './skland.mjs'
 import { beijingDateTime, escapeHtml } from './utils.mjs'
@@ -55,6 +56,15 @@ export async function runCredentialCheck(cfg, log = () => {}) {
       log(`  验证米游社 Cookie #${i + 1}/${cfg.mysCookies.length} …`)
       push(rows, 'MYS_COOKIES', `米游社绝区零 #${i + 1}`, await verifyMysCookie(cookie, cfg))
     }
+  }
+
+  if (!cfg.nano.accounts.length) {
+    push(rows, '', 'NanoCloud', { ok: null, detail: '未配置 NANOCLOUD_ACCOUNTS，已跳过' })
+  }
+  for (const item of await runNanoCloud({ ...cfg, mode: 'check' }, log)) {
+    push(rows, item.secret, `NanoCloud ${item.account}`, {
+      ok: item.status !== 'error', detail: [item.message, item.status === 'already' && '今日已完成'].filter(Boolean).join('；'),
+    })
   }
 
   // 邮箱（只做 SMTP 认证，不发信）；完全没配置时显示「未配置」而不是「失效」
@@ -99,7 +109,7 @@ export function buildCheckReport(rows, { runAt = beijingDateTime() } = {}) {
   const passed = rows.filter(r => r.ok === true).length
   const noneConfigured = passed === 0 && failed === 0
   const subject = failed > 0
-    ? `【每日签到】凭据体检 · ${failed} 项需替换`
+    ? `【每日签到】凭据体检 · ${failed} 项需检查`
     : noneConfigured
       ? '【每日签到】凭据体检 · 尚未配置任何凭据'
       : `【每日签到】凭据体检 · 全部有效（${passed} 项）`
@@ -120,7 +130,10 @@ export function buildCheckReport(rows, { runAt = beijingDateTime() } = {}) {
     text.push('换完再跑一次 check 确认为 ✅，然后等早上 7:30 自动签到，或手动跑 normal。')
   }
   else if (noneConfigured) {
-    text.push('ℹ️ 当前没有配置任何凭据，体检无内容。请先在 GitHub Secrets 里添加 SKLAND_TOKENS / MYS_COOKIES / QQ_EMAIL_USER / QQ_EMAIL_PASS，再跑一次 check。')
+    text.push('当前没有配置任何凭据，请先在 GitHub Secrets 里添加所需平台的凭据，再跑一次 check。')
+  }
+  else if (failed) {
+    text.push('部分项目未能确认，请检查对应的配置和网络。')
   }
   else {
     text.push('✅ 所有已配置的凭据均有效，无需替换。')
@@ -164,7 +177,9 @@ export function buildCheckReport(rows, { runAt = beijingDateTime() } = {}) {
         换完后再跑一次 <b>check</b> 确认为 ✅，然后等早上 7:30 自动签到，或手动触发 <b>normal</b>。
       </div>
     </div>` : noneConfigured
-      ? `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:14px 18px;color:#1d4ed8;font-size:14px;line-height:1.8;">ℹ️ 当前没有配置任何凭据，体检无内容。<br>请先在 <b>Settings → Secrets and variables → Actions</b> 添加 SKLAND_TOKENS / MYS_COOKIES / QQ_EMAIL_USER / QQ_EMAIL_PASS，再跑一次 <b>check</b>。</div>`
+      ? `<p>当前没有配置任何凭据，请添加所需平台的凭据后再跑一次 check。</p>`
+      : failed
+        ? `<p>部分项目未能确认，请检查对应的配置和网络。</p>`
       : `<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:14px 18px;color:#15803d;font-size:14px;">✅ 所有已配置的凭据均有效，无需替换。</div>`}
     <div style="text-align:center;font-size:12px;color:#9ca3af;padding:6px 0 20px 0;line-height:1.8;">本邮件不含任何账号凭据 · 完整每日签到报告按每天早上 7:30 定时任务发送</div>
   </div>
@@ -190,6 +205,9 @@ export function buildCheckReport(rows, { runAt = beijingDateTime() } = {}) {
   else if (noneConfigured) {
     md.push('')
     md.push('> ℹ️ 当前没有配置任何凭据，请先在 GitHub Secrets 添加后再跑 `check`。')
+  }
+  else if (failed) {
+    md.push('', '> 部分项目未能确认，请检查对应的配置和网络。')
   }
   else {
     md.push('')
