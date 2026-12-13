@@ -63,7 +63,7 @@ export async function runCredentialCheck(cfg, log = () => {}) {
   }
   for (const item of await runNanoCloud({ ...cfg, mode: 'check' }, log)) {
     push(rows, item.secret, `NanoCloud ${item.account}`, {
-      ok: item.status !== 'error', detail: item.message,
+      ok: item.status !== 'error', detail: [item.message, item.status === 'already' && '今日已完成'].filter(Boolean).join('；'),
     })
   }
 

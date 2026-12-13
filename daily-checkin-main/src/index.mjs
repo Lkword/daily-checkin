@@ -133,6 +133,7 @@ async function main() {
 
   // 模式四：正常签到
   const items = []
+  items.push(...await runNanoCloud(cfg, log))
 
   if (cfg.sklandTokens.length > 0) {
     try {
@@ -157,8 +158,6 @@ async function main() {
       }))
     }
   }
-
-  items.push(...await runNanoCloud(cfg, log))
 
   const report = buildReport(items, {
     date,
