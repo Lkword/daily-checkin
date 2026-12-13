@@ -133,7 +133,8 @@ async function main() {
 
   // 模式四：正常签到
   const items = []
-  items.push(...await runNanoCloud(cfg, log))
+  if (cfg.nano.accounts.length) items.push(...await runNanoCloud(cfg, log))
+  else log('  NanoCloud：未配置 NANOCLOUD_ACCOUNTS，未执行（这次运行可能仍在使用旧代码）')
 
   if (cfg.sklandTokens.length > 0) {
     try {

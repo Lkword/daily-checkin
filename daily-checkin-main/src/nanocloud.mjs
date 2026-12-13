@@ -80,7 +80,7 @@ async function runAccount(cfg, account, readOnly) {
   const query = () => signedTodayAfterRequest(nano, auth)
   const retries = Math.min(2, Math.floor(cfg.maxRetries))
   const signed = await retry(query, { retries, delay: 750, isRetryable: e => e.temporary })
-  if (signed) return { status: 'already', message: '今日已签，未重复提交', signDays: 1 }
+  if (signed) return { status: 'already', message: '今日已签，未重复提交' }
   if (readOnly) return { status: 'warn', message: '今日未签（只读查询，未提交）' }
 
   // 提交最多一次。即使丢失响应，也只用 GET 核实最终结果。
