@@ -20,7 +20,9 @@ async function request(nano, action, authorization, account) {
   const phase = labels[action]
   let response, payload
   try {
-    response = await fetch(nano[action], {
+    const url = new URL(nano[action])
+    if (action === 'status') url.searchParams.set('t_', String(Date.now()))
+    response = await fetch(url.href, {
       method: action === 'status' ? 'GET' : 'POST', headers,
       body: action === 'status' ? undefined : JSON.stringify(account ?? {}),
       signal: AbortSignal.timeout(12000), redirect: 'error', cache: 'no-store',
@@ -42,8 +44,11 @@ async function request(nano, action, authorization, account) {
     throw new NanoError('登录被拒绝，请核对账号和密码', { secret })
   if (!response.ok)
     throw new NanoError(`${phase}返回 HTTP ${response.status}`, { temporary: [408, 502, 503, 504].includes(response.status) })
-  if (payload?.success === false || payload?.error || (payload?.code != null && !['0', '200'].includes(String(payload.code))))
+  const failed = payload?.status === false || /^(fail|failed|error)$/i.test(String(payload?.status).trim())
+  if (failed || payload?.success === false || payload?.error || (payload?.code != null && !['0', '200'].includes(String(payload.code))))
     throw new NanoError(`${phase}接口返回业务错误`)
+  // 状态标志和文字说明可能分布在 data 内外，不能提前丢弃外层。
+  if (action === 'status') return payload
   return payload?.data ?? payload
 }
 
@@ -57,18 +62,52 @@ function authHeader(data, scheme) {
   return value.trim()
 }
 
-function signedToday(data) {
-  const values = typeof data === 'object' && data !== null
-    ? [data.checked_in_today, data.checkedInToday, data.is_checked_in, data.isCheckedIn,
-        data.is_checkin, data.isCheckin, data.checked_in, data.checkedIn, data.has_checked_in,
-        data.today_checked, data.checkin_status, data.checkinStatus, data.signed_today]
-    : [data]
+const signedKeys = [
+  'checked_in_today', 'checkedInToday', 'is_checked_in', 'isCheckedIn',
+  'is_checkin', 'isCheckin', 'checked_in', 'checkedIn', 'has_checked_in',
+  'today_checked', 'checkin_status', 'checkinStatus', 'signed_today',
+  'checked', 'is_checkin_today', 'is_sign', 'sign_status', 'signStatus',
+  'hasToday', 'today', 'is_signed',
+]
+
+function booleanFlag(value) {
+  const flag = typeof value === 'string' ? value.trim().toLowerCase() : value
+  if ([true, 1, '1', 'true'].includes(flag)) return true
+  if ([false, 0, '0', 'false'].includes(flag)) return false
+}
+
+// 只匹配完整状态短语，避免把「未签到」或一般的「查询成功」当成已签。
+function statusText(value) {
+  if (typeof value !== 'string') return
+  const text = value.trim().replace(/[。！!\.]+$/, '')
+  if (/^(?:(?:今日|今天)?(?:已(?:经)?签(?:到|到过)?|签到过|重复签到)|signed|checked|already checked in)$/i.test(text)) return true
+  if (/^(?:(?:今日|今天)?(?:尚未|还未|未)签(?:到)?|unsigned|not signed|not checked in)$/i.test(text)) return false
+}
+
+function signedToday(payload) {
   const flags = new Set()
-  for (const value of values) {
-    if ([true, 1, '1', 'true'].includes(value)) flags.add(true)
-    if ([false, 0, '0', 'false'].includes(value)) flags.add(false)
+  function add(value) {
+    if (typeof value === 'boolean') flags.add(value)
   }
-  if (flags.size !== 1) throw new NanoError('无法确认今日签到状态，请检查状态接口与响应格式')
+  for (const data of [payload, payload?.data]) {
+    if (data == null) continue
+    if (typeof data !== 'object') {
+      add(booleanFlag(data) ?? statusText(data))
+      continue
+    }
+    // NanoCloud 旧接口：can_checkin 是「还能签」，与已签标志方向相反。
+    for (const key of ['can_checkin', 'canCheckin']) {
+      const canSign = booleanFlag(data[key])
+      if (canSign !== undefined) add(!canSign)
+    }
+    for (const key of signedKeys) {
+      if (Object.hasOwn(data, key)) add(booleanFlag(data[key]) ?? statusText(data[key]))
+    }
+    add(statusText(data.message))
+    add(statusText(data.msg))
+  }
+  if (flags.size > 1) throw new NanoError('今日签到状态字段互相矛盾，无法确认')
+  if (!flags.size) throw new NanoError('未识别今日签到状态，请检查状态接口与响应格式')
   return flags.has(true)
 }
 
